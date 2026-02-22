@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cena złota w PLN – ostatni rok</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f0f13;
+      color: #e8e8e8;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-bottom: 0.4rem;
+      color: #f0c040;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 2rem;
+    }
+
+    .stats {
+      display: flex;
+      gap: 2rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stat {
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .stat-value {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .stat-value.up   { color: #4ade80; }
+    .stat-value.down { color: #f87171; }
+    .stat-value.gold { color: #f0c040; }
+
+    .chart-wrapper {
+      width: 100%;
+      max-width: 1100px;
+      background: #16161e;
+      border-radius: 12px;
+      padding: 1.5rem;
+      border: 1px solid #2a2a36;
+    }
+
+    canvas { display: block; }
+
+    #status {
+      margin-top: 1.5rem;
+      font-size: 0.8rem;
+      color: #555;
+    }
+
+    .error { color: #f87171 !important; }
+  </style>
+</head>
+<body>
+
+  <h1>Cena złota w PLN</h1>
+  <p class="subtitle">Cena zamknięcia · 1 gram · dane NBP · ostatni rok</p>
+
+  <div class="stats" id="stats" style="visibility:hidden">
+    <div class="stat">
+      <div class="stat-label">Ostatnia cena</div>
+      <div class="stat-value gold" id="s-last">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Zmiana rok do roku</div>
+      <div class="stat-value" id="s-change">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Minimum (rok)</div>
+      <div class="stat-value" id="s-min">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Maksimum (rok)</div>
+      <div class="stat-value" id="s-max">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Średnia (rok)</div>
+      <div class="stat-value" id="s-avg">—</div>
+    </div>
+  </div>
+
+  <div class="chart-wrapper">
+    <canvas id="chart" height="420"></canvas>
+  </div>
+
+  <p id="status">Ładowanie danych z NBP…</p>
+
+<script>
+(async () => {
+  const status = document.getElementById('status');
+
+  try {
+    // NBP udostępnia max 367 ostatnich notowań w jednym zapytaniu
+    const res = await fetch('https://api.nbp.pl/api/cenyzlota/last/365/?format=json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    // data: [{data: "YYYY-MM-DD", cena: 245.67}, ...]
+    const labels = data.map(d => d.data);
+    const prices = data.map(d => d.cena);
+
+    // Statystyki
+    const last  = prices.at(-1);
+    const first = prices[0];
+    const min   = Math.min(...prices);
+    const max   = Math.max(...prices);
+    const avg   = prices.reduce((a, b) => a + b, 0) / prices.length;
+    const chg   = ((last - first) / first * 100).toFixed(2);
+    const fmt   = v => v.toFixed(2).replace('.', ',') + ' zł';
+
+    document.getElementById('s-last').textContent   = fmt(last);
+    document.getElementById('s-min').textContent    = fmt(min);
+    document.getElementById('s-max').textContent    = fmt(max);
+    document.getElementById('s-avg').textContent    = fmt(avg);
+
+    const chgEl = document.getElementById('s-change');
+    chgEl.textContent = (chg > 0 ? '+' : '') + chg + '%';
+    chgEl.classList.add(chg >= 0 ? 'up' : 'down');
+
+    document.getElementById('stats').style.visibility = 'visible';
+
+    // Gradient pod wykresem
+    const canvas = document.getElementById('chart');
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, 0, 420);
+    gradient.addColorStop(0,   'rgba(240,192,64,0.35)');
+    gradient.addColorStop(1,   'rgba(240,192,64,0.00)');
+
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Cena złota (PLN/g)',
+          data: prices,
+          borderColor: '#f0c040',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          pointHoverBackgroundColor: '#f0c040',
+          fill: true,
+          backgroundColor: gradient,
+          tension: 0.2,
+        }]
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#1e1e2e',
+            borderColor: '#3a3a4e',
+            borderWidth: 1,
+            titleColor: '#aaa',
+            bodyColor: '#f0c040',
+            bodyFont: { size: 14, weight: '600' },
+            callbacks: {
+              title: items => {
+                const d = new Date(items[0].label);
+                return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+              },
+              label: item => ' ' + item.raw.toFixed(2).replace('.', ',') + ' zł / gram',
+            }
+          }
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: { unit: 'month', tooltipFormat: 'yyyy-MM-dd' },
+            ticks: { color: '#666', maxTicksLimit: 13 },
+            grid:  { color: '#1e1e2a' },
+            border:{ color: '#2a2a36' }
+          },
+          y: {
+            ticks: {
+              color: '#666',
+              callback: v => v.toFixed(0) + ' zł'
+            },
+            grid:  { color: '#1e1e2a' },
+            border:{ color: '#2a2a36' }
+          }
+        }
+      }
+    });
+
+    status.textContent =
+      `Dane: NBP · ${data.length} notowań · od ${labels[0]} do ${labels.at(-1)}`;
+
+  } catch (err) {
+    status.textContent = 'Błąd pobierania danych: ' + err.message;
+    status.classList.add('error');
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
